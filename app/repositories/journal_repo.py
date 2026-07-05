@@ -47,6 +47,7 @@ async def get_journal_by_group_subject_id(group_subject_id: int, teacher_id: int
         if not await fetch_one(check_query, group_subject_id, teacher_id):
             return None
     
+    
     query = """
         SELECT 
             j.columns_config,
