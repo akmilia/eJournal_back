@@ -163,4 +163,38 @@ async def create_journal(group_subject_id: int, columns_config=None):
 
 async def get_students_by_group(group_id: int):
     query = "SELECT id FROM students WHERE group_id = $1"
-    return await fetch_all(query, group_id)
+    return await fetch_all(query, group_id) 
+
+async def create_subject(name: str, credits: int = 3):
+    query = """
+        INSERT INTO subjects (name, credits)
+        VALUES ($1, $2)
+        RETURNING id, name, credits
+    """
+    return await fetch_one(query, name, credits)
+
+async def assign_subject_to_teacher(subject_id: int, teacher_id: int):
+    query = """
+        INSERT INTO teacher_subjects (teacher_id, subject_id)
+        VALUES ($1, $2)
+        ON CONFLICT (teacher_id, subject_id) DO NOTHING
+        RETURNING id
+    """
+    return await fetch_val(query, teacher_id, subject_id)
+
+async def get_subject_by_name(name: str):
+    query = "SELECT id, name, credits FROM subjects WHERE name = $1"
+    return await fetch_one(query, name) 
+
+async def create_group_subject(group_id: int, subject_id: int, semester: int = 7):
+    query = """
+        INSERT INTO group_subjects (group_id, subject_id, semester)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (group_id, subject_id) DO NOTHING
+        RETURNING id
+    """
+    return await fetch_val(query, group_id, subject_id, semester)
+
+async def get_groups_all():
+    query = "SELECT id, name, course FROM groups ORDER BY name"
+    return await fetch_all(query)

@@ -25,4 +25,13 @@ class JournalListItem(BaseModel):
     group_subject_id: int
     group_name: str
     subject_name: str
-    semester: int
+    semester: int 
+    
+class CreateSubjectRequest(BaseModel):
+    name: str
+    credits: int = 3 
+    
+class CreateJournalRequest(BaseModel):
+    subject_id: int
+    group_id: int
+    semester: int = 7

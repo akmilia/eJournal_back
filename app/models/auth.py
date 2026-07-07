@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 
 class LoginRequest(BaseModel):
     email: str
@@ -6,4 +6,10 @@ class LoginRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer" 
+    
+class RegisterRequest(BaseModel):
+    full_name: str
+    email: EmailStr
+    password: str
+    department: str | None = None

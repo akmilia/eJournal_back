@@ -86,4 +86,28 @@ async def update_cell(record_id: int, teacher_id: int, field_key: str, value):
         if not isinstance(value, bool):
             raise HTTPException(status_code=400, detail="Значение должно быть булевым")
     new_values = await journal_repo.update_cell(record_id, field_key, value)
-    return new_values
+    return new_values 
+
+async def create_subject_for_teacher(teacher_id: int, name: str, credits: int = 3):
+    # Проверяем, существует ли уже такой предмет
+    existing = await journal_repo.get_subject_by_name(name)
+    if existing:
+        # Если предмет существует, проверяем, привязан ли он к преподавателю
+        check = await journal_repo.fetch_one(
+            "SELECT 1 FROM teacher_subjects WHERE teacher_id = $1 AND subject_id = $2",
+            teacher_id, existing["id"]
+        )
+        if check:
+            raise HTTPException(status_code=400, detail="Этот предмет уже привязан к вам")
+        # Привязываем существующий предмет к преподавателю
+        await journal_repo.assign_subject_to_teacher(existing["id"], teacher_id)
+        return dict(existing)
+    
+    # Создаём новый предмет
+    subject = await journal_repo.create_subject(name, credits)
+    if not subject:
+        raise HTTPException(status_code=500, detail="Ошибка при создании предмета")
+    
+    # Привязываем предмет к преподавателю
+    await journal_repo.assign_subject_to_teacher(subject["id"], teacher_id)
+    return dict(subject)

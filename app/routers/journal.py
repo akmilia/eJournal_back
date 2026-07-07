@@ -1,9 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from app.models.journal import (
-    AddColumnRequest, UpdateCellRequest, JournalResponse, JournalListItem
-)
+from app.services import journal_service
 from app.services.journal_service import (
     get_journals_for_teacher, get_full_journal, add_column, remove_column, update_cell
+) 
+from app.models.journal import (
+    AddColumnRequest, 
+    UpdateCellRequest, 
+    JournalResponse, 
+    JournalListItem,
+    CreateSubjectRequest,
+    CreateJournalRequest
 )
 from app.dependencies import get_current_teacher
 from app.repositories import journal_repo
@@ -69,4 +75,32 @@ async def update_cell_endpoint(
     teacher_id: int = Depends(get_current_teacher)
 ):
     new_values = await update_cell(record_id, teacher_id, req.field, req.value)
-    return {"values": new_values}
+    return {"values": new_values} 
+
+
+@router.post("/subjects")
+async def create_subject(
+    req: CreateSubjectRequest,
+    teacher_id: int = Depends(get_current_teacher)
+):
+    subject = await journal_service.create_subject_for_teacher(
+        teacher_id, req.name, req.credits
+    )
+    return subject 
+
+from app.models.journal import CreateJournalRequest
+
+@router.post("/journals")
+async def create_journal(
+    req: CreateJournalRequest,
+    teacher_id: int = Depends(get_current_teacher)
+):
+    result = await journal_service.create_journal_for_group(
+        teacher_id, req.subject_id, req.group_id, req.semester
+    )
+    return result 
+
+@router.get("/groups")
+async def get_all_groups():
+    groups = await journal_repo.get_groups_all()
+    return [{"id": row["id"], "name": row["name"], "course": row["course"]} for row in groups]
