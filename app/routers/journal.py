@@ -99,7 +99,7 @@ async def create_journal(
     result = await journal_service.create_journal_for_group(
         teacher_id, req.subject_id, req.group_id, req.semester
     )
-    return result 
+    return result
 
 @router.get("/groups")
 async def get_all_groups():
@@ -125,7 +125,13 @@ async def get_all_groups():
 @router.get("/students/available")
 async def get_available_students():
     """Получить студентов, которые ещё не привязаны к группе"""
-    students = await journal_repo.get_students_not_in_group()
+    query = """
+        SELECT id, full_name
+        FROM students
+        WHERE group_id IS NULL
+        ORDER BY full_name
+    """
+    students = await journal_repo.fetch_all(query)
     return [{"id": s["id"], "full_name": s["full_name"]} for s in students]
 
 @router.post("/groups")

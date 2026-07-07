@@ -34,7 +34,7 @@ class CreateSubjectRequest(BaseModel):
 class CreateJournalRequest(BaseModel):
     subject_id: int
     group_id: int
-    semester: int = 7 
+    semester: int = 7
     
 class CreateGroupRequest(BaseModel):
     name: str

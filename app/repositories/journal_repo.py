@@ -199,19 +199,20 @@ async def get_groups_all():
     query = "SELECT id, name, course FROM groups ORDER BY name"
     return await fetch_all(query) 
 
-# app/repositories/journal_repo.py
-
 async def get_all_groups_with_students():
     query = """
         SELECT 
             g.id, 
             g.name, 
             g.course,
-            json_agg(
-                json_build_object(
-                    'id', s.id,
-                    'full_name', s.full_name
-                ) ORDER BY s.full_name
+            COALESCE(
+                json_agg(
+                    json_build_object(
+                        'id', s.id,
+                        'full_name', s.full_name
+                    ) ORDER BY s.full_name
+                ) FILTER (WHERE s.id IS NOT NULL),
+                '[]'::json
             ) AS students
         FROM groups g
         LEFT JOIN students s ON s.group_id = g.id
@@ -221,20 +222,52 @@ async def get_all_groups_with_students():
     rows = await fetch_all(query)
     result = []
     for row in rows:
-        students = row.get("students")
-        # Преобразуем JSON-строку в список, если это строка
+        students = row.get("students", [])
+        # Если это строка JSON, парсим
         if isinstance(students, str):
             import json
-            students = json.loads(students) if students != "null" else []
-        elif students is None:
-            students = []
+            students = json.loads(students)
         result.append({
             "id": row["id"],
             "name": row["name"],
             "course": row["course"],
-            "students": students
+            "students": students or []
         })
     return result
+# async def get_all_groups_with_students():
+#     query = """
+#         SELECT 
+#             g.id, 
+#             g.name, 
+#             g.course,
+#             json_agg(
+#                 json_build_object(
+#                     'id', s.id,
+#                     'full_name', s.full_name
+#                 ) ORDER BY s.full_name
+#             ) AS students
+#         FROM groups g
+#         LEFT JOIN students s ON s.group_id = g.id
+#         GROUP BY g.id
+#         ORDER BY g.name
+#     """
+#     rows = await fetch_all(query)
+#     result = []
+#     for row in rows:
+#         students = row.get("students")
+#         # Преобразуем JSON-строку в список, если это строка
+#         if isinstance(students, str):
+#             import json
+#             students = json.loads(students) if students != "null" else []
+#         elif students is None:
+#             students = []
+#         result.append({
+#             "id": row["id"],
+#             "name": row["name"],
+#             "course": row["course"],
+#             "students": students
+#         })
+#     return result
 
 async def create_group_with_students(name: str, course: int, student_ids: list[int] | None = None):
     # Создаём группу без старосты

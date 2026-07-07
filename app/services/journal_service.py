@@ -110,4 +110,47 @@ async def create_subject_for_teacher(teacher_id: int, name: str, credits: int = 
     
     # Привязываем предмет к преподавателю
     await journal_repo.assign_subject_to_teacher(subject["id"], teacher_id)
-    return dict(subject)
+    return dict(subject) 
+
+async def create_journal_for_group(
+    teacher_id: int,
+    subject_id: int,
+    group_id: int,
+    semester: int = 7
+):
+    # Проверяем, что преподаватель ведёт этот предмет
+    check = await journal_repo.fetch_one(
+        "SELECT 1 FROM teacher_subjects WHERE teacher_id = $1 AND subject_id = $2",
+        teacher_id, subject_id
+    )
+    if not check:
+        raise HTTPException(status_code=403, detail="Вы не ведёте этот предмет")
+    
+    # Проверяем, существует ли уже связь группы и предмета
+    existing = await journal_repo.fetch_one(
+        "SELECT id FROM group_subjects WHERE group_id = $1 AND subject_id = $2",
+        group_id, subject_id
+    )
+    if existing:
+        raise HTTPException(status_code=400, detail="Журнал для этой группы и предмета уже существует")
+    
+    # Создаём связь группы и предмета
+    group_subject_id = await journal_repo.create_group_subject(group_id, subject_id, semester)
+    if not group_subject_id:
+        raise HTTPException(status_code=500, detail="Ошибка при создании связи группы и предмета")
+    
+    # Создаём журнал с пустым конфигом
+    journal_id = await journal_repo.create_journal(group_subject_id)
+    if not journal_id:
+        raise HTTPException(status_code=500, detail="Ошибка при создании журнала")
+    
+    # Создаём записи для всех студентов группы
+    students = await journal_repo.get_students_by_group(group_id)
+    for student in students:
+        await journal_repo.create_journal_record(journal_id, student["id"])
+    
+    return {
+        "group_subject_id": group_subject_id,
+        "journal_id": journal_id,
+        "students_count": len(students)
+    }
