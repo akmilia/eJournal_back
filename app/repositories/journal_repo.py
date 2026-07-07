@@ -197,4 +197,102 @@ async def create_group_subject(group_id: int, subject_id: int, semester: int = 7
 
 async def get_groups_all():
     query = "SELECT id, name, course FROM groups ORDER BY name"
-    return await fetch_all(query)
+    return await fetch_all(query) 
+
+# app/repositories/journal_repo.py
+
+async def get_all_groups_with_students():
+    query = """
+        SELECT 
+            g.id, 
+            g.name, 
+            g.course,
+            json_agg(
+                json_build_object(
+                    'id', s.id,
+                    'full_name', s.full_name
+                ) ORDER BY s.full_name
+            ) AS students
+        FROM groups g
+        LEFT JOIN students s ON s.group_id = g.id
+        GROUP BY g.id
+        ORDER BY g.name
+    """
+    rows = await fetch_all(query)
+    result = []
+    for row in rows:
+        students = row.get("students")
+        # Преобразуем JSON-строку в список, если это строка
+        if isinstance(students, str):
+            import json
+            students = json.loads(students) if students != "null" else []
+        elif students is None:
+            students = []
+        result.append({
+            "id": row["id"],
+            "name": row["name"],
+            "course": row["course"],
+            "students": students
+        })
+    return result
+
+async def create_group_with_students(name: str, course: int, student_ids: list[int] | None = None):
+    # Создаём группу без старосты
+    query = """
+        INSERT INTO groups (name, course)
+        VALUES ($1, $2)
+        RETURNING id, name, course
+    """
+    group = await fetch_one(query, name, course)
+    if not group:
+        return None
+    
+    # Если есть студенты для добавления
+    if student_ids:
+        for student_id in student_ids:
+            await execute(
+                "UPDATE students SET group_id = $1 WHERE id = $2",
+                group["id"], student_id
+            )
+    
+    return dict(group)
+# Остальные функции (create_student, get_students_not_in_group, get_students_by_ids) оставляем как есть
+
+async def create_student(full_name: str, group_id: int):
+    query = """
+        INSERT INTO students (full_name, group_id)
+        VALUES ($1, $2)
+        RETURNING id, full_name, group_id
+    """
+    return await fetch_one(query, full_name, group_id)
+
+async def get_students_by_ids(student_ids: list[int]):
+    if not student_ids:
+        return []
+    placeholders = ','.join([f'${i+1}' for i in range(len(student_ids))])
+    query = f"""
+        SELECT id, full_name, group_id
+        FROM students
+        WHERE id IN ({placeholders})
+        ORDER BY full_name
+    """
+    return await fetch_all(query, *student_ids)
+
+async def get_students_not_in_group():
+    query = """
+        SELECT id, full_name, group_id
+        FROM students
+        WHERE group_id IS NULL
+        ORDER BY full_name
+    """
+    return await fetch_all(query) 
+
+async def delete_group(group_id: int):
+    # Сначала удаляем все журналы, связанные с группой (ON DELETE CASCADE отработает)
+    # Но сначала удаляем записи журналов, потом журналы, потом группу
+    await execute("DELETE FROM journal_records WHERE journal_id IN (SELECT id FROM journals WHERE group_subject_id IN (SELECT id FROM group_subjects WHERE group_id = $1))", group_id)
+    await execute("DELETE FROM journals WHERE group_subject_id IN (SELECT id FROM group_subjects WHERE group_id = $1)", group_id)
+    await execute("DELETE FROM group_subjects WHERE group_id = $1", group_id)
+    await execute("DELETE FROM students WHERE group_id = $1", group_id)
+    await execute("DELETE FROM groups WHERE id = $1", group_id)
+    return True

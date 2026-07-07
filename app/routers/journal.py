@@ -4,7 +4,8 @@ from app.services.journal_service import (
     get_journals_for_teacher, get_full_journal, add_column, remove_column, update_cell
 ) 
 from app.models.journal import (
-    AddColumnRequest, 
+    AddColumnRequest,
+    CreateGroupRequest, 
     UpdateCellRequest, 
     JournalResponse, 
     JournalListItem,
@@ -103,4 +104,51 @@ async def create_journal(
 @router.get("/groups")
 async def get_all_groups():
     groups = await journal_repo.get_groups_all()
-    return [{"id": row["id"], "name": row["name"], "course": row["course"]} for row in groups]
+    return [{"id": row["id"], "name": row["name"], "course": row["course"]} for row in groups] 
+
+# app/routers/journal.py
+
+@router.get("/groups/all")
+async def get_all_groups():
+    groups = await journal_repo.get_all_groups_with_students()
+    result = []
+    for g in groups:
+        result.append({
+            "id": g["id"],
+            "name": g["name"],
+            "course": g["course"],
+            "headman_id": g.get("headman_id"),
+            "students": g.get("students") or []
+        })
+    return result
+
+@router.get("/students/available")
+async def get_available_students():
+    """Получить студентов, которые ещё не привязаны к группе"""
+    students = await journal_repo.get_students_not_in_group()
+    return [{"id": s["id"], "full_name": s["full_name"]} for s in students]
+
+@router.post("/groups")
+async def create_group(request: CreateGroupRequest):
+    # Создаём группу
+    group = await journal_repo.create_group_with_students(
+        request.name,
+        request.course,
+        request.student_ids
+    )
+    if not group:
+        raise HTTPException(status_code=500, detail="Ошибка создания группы")
+    
+    # Добавляем новых студентов, если они указаны
+    if request.new_students:
+        for student_name in request.new_students:
+            if student_name.strip():
+                await journal_repo.create_student(student_name.strip(), group["id"])
+    
+    # Возвращаем обновлённый список групп
+    return await journal_repo.get_all_groups_with_students()
+
+@router.delete("/groups/{group_id}")
+async def delete_group(group_id: int):
+    await journal_repo.delete_group(group_id)
+    return {"message": "Группа удалена"}
